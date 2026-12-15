@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PDA Zone Scanner - Chiller | Frozen | Ambient</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Hind Siliguri for crisp Bengali + English typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Hind Siliguri', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        /* Allow text selection in inputs and table */
+        input, textarea, td {
+            user-select: text;
+        }
+        /* Smooth pulse animation for newly scanned result */
+        @keyframes scanPop {
+            0% { transform: scale(0.96); opacity: 0.7; }
+            60% { transform: scale(1.015); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-scan-pop {
+            animation: scanPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Custom scrollbar for compact PDA screen */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+
+    <!-- Top Compact Header Bar (Optimized for 4"-6" PDA Screen) -->
+    <header class="bg-slate-950 border-b border-slate-800 px-3 py-2.5 flex items-center justify-between sticky top-0 z-30 shadow-md">
+        <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400">
+                <!-- Barcode Icon -->
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8m3-8v8m4-8v8m3-8v8"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-none">ZONE SCANNER</h1>
+                <p class="text-[11px] text-slate-400 font-medium mt-0.5">PDA Receiving Assistant</p>
+            </div>
+        </div>
+
+        <!-- Quick Controls: Sound Toggle & Auto-Focus Lock -->
+        <div class="flex items-center gap-1.5">
+            <button id="soundToggleBtn" type="button" onclick="toggleSound()" class="min-h-[40px] px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition">
+                <span id="soundIcon">🔊</span>
+                <span id="soundLabel" class="hidden sm:inline">Sound ON</span>
+            </button>
+            <button id="focusLockBtn" type="button" onclick="toggleFocusLock()" class="min-h-[40px] px-2.5 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition" title="Auto-Focus Scanner Input">
+                <span id="focusIcon">🎯</span>
+                <span id="focusLabel">Auto-Focus</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Navigation Tabs: Scan Mode vs Database/Import -->
+    <nav class="bg-slate-900 border-b border-slate-800 px-3 py-2 grid grid-cols-2 gap-2">
+        <button id="tabScanBtn" type="button" onclick="switchTab('scan')" class="min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-cyan-600 text-white shadow-lg shadow-cyan-950/50 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+            </svg>
+            <span>স্ক্যান (SCAN)</span>
+        </button>
+
+        <button id="tabDbBtn" type="button" onclick="switchTab('db')" class="min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-slate-800 text-slate-300 hover:bg-slate-750 border border-slate-700 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/>
+            </svg>
+            <span>ডাটাবেস (<span id="navTotalCount">0</span>)</span>
+        </button>
+    </nav>
+
+    <!-- Main Container -->
+    <main class="flex-1 w-full max-w-2xl mx-auto p-3 flex flex-col gap-3">
+
+        <!-- ==================== VIEW 1: RAPID PDA SCANNER ==================== -->
+        <section id="scanView" class="flex flex-col gap-3 flex-1">
+
+            <!-- Barcode Input Box -->
+            <div class="bg-slate-800/90 border-2 border-cyan-500/60 rounded-2xl p-3 shadow-xl">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label for="barcodeInput" class="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                        বারকোড / ASIN স্ক্যান করুন
+                    </label>
+                    <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                        <input id="autoClearCheckbox" type="checkbox" checked class="w-4 h-4 rounded accent-cyan-500">
+                        <span>Auto-Clear</span>
+                    </label>
+                </div>
+
+                <form id="scanForm" onsubmit="handleScanSubmit(event)" class="flex gap-2">
+                    <input
+                        id="barcodeInput"
+                        type="text"
+                        autocomplete="off"
+                        autocorrect="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        placeholder="Scan barcode here..."
+                        class="w-full min-h-[54px] px-3.5 rounded-xl bg-slate-950 border-2 border-slate-700 focus:border-cyan-400 focus:outline-none text-white text-lg sm:text-xl font-mono font-bold tracking-wider placeholder:text-slate-500 placeholder:font-sans placeholder:text-base"
+                    >
+                    <button type="submit" class="min-h-[54px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-black text-sm uppercase tracking-wide shadow-lg transition shrink-0">
+                        CHECK
+                    </button>
+                </form>
+
+                <!-- Quick Demo Chips for Instant Testing -->
+                <div class="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <span class="text-[11px] text-slate-400 font-semibold shrink-0">টেস্ট করুন:</span>
+                    <button type="button" onclick="simulateScan('B08CHILL01')" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-mono font-bold shrink-0 active:scale-95">B08CHILL01</button>
+                    <button type="button" onclick="simulateScan('B09FROZ002')" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-mono font-bold shrink-0 active:scale-95">B09FROZ002</button>
+                    <button type="button" onclick="simulateScan('6281001234567')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-mono font-bold shrink-0 active:scale-95">6281001234567</button>
+                    <button type="button" onclick="simulateScan('NEW998877')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/30 text-rose-300 text-xs font-mono font-bold shrink-0 active:scale-95">NEW998877</button>
+                </div>
+            </div>
+
+            <!-- HUGE HIGH-CONTRAST ZONE RESULT BANNER -->
+            <div id="resultContainer" class="flex-1 flex flex-col justify-center">
+                <!-- Default Ready State -->
+                <div class="bg-slate-800/60 border-2 border-dashed border-slate-700 rounded-3xl p-6 text-center flex flex-col items-center justify-center min-h-[240px]">
+                    <div class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 mb-3">
+                        <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8m3-8v8m4-8v8m3-8v8"/>
+                        </svg>
+                    </div>
+                    <h2 class="text-xl font-extrabold text-slate-200">স্ক্যান করার জন্য প্রস্তুত</h2>
+                    <p class="text-sm text-slate-400 mt-1 max-w-xs">PDA স্ক্যানার দিয়ে বারকোড স্ক্যান করুন। সাথে সাথে <span class="text-sky-400 font-bold">Chiller</span>, <span class="text-indigo-400 font-bold">Frozen</span> বা <span class="text-emerald-400 font-bold">Ambient</span> দেখাবে।</p>
+                </div>
+            </div>
+
+            <!-- Recent Scans Strip -->
+            <div class="bg-slate-800/70 border border-slate-800 rounded-2xl p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">সর্বশেষ স্ক্যান (Recent Scans)</h3>
+                    <button type="button" onclick="clearRecentScans()" class="text-[11px] text-slate-400 hover:text-slate-200 underline">Clear</button>
+                </div>
+                <div id="recentScansList" class="flex flex-col gap-1.5 max-h-[140px] overflow-y-auto">
+                    <p class="text-xs text-slate-500 text-center py-2">এখনো কোনো স্ক্যান করা হয়নি</p>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ==================== VIEW 2: DATABASE & BULK IMPORT ==================== -->
+        <section id="dbView" class="hidden flex-col gap-3">
+
+            <!-- Zone Summary Cards -->
+            <div class="grid grid-cols-4 gap-2">
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-2.5 text-center">
+                    <div class="text-[11px] font-bold text-slate-400">মোট (Total)</div>
+                    <div id="statTotal" class="text-xl font-black text-white mt-0.5">0</div>
+                </div>
+                <div class="bg-sky-950/70 border border-sky-500/40 rounded-2xl p-2.5 text-center">
+                    <div class="text-[11px] font-bold text-sky-300">CHILLER</div>
+                    <div id="statChiller" class="text-xl font-black text-sky-400 mt-0.5">0</div>
+                </div>
+                <div class="bg-indigo-950/70 border border-indigo-500/40 rounded-2xl p-2.5 text-center">
+                    <div class="text-[11px] font-bold text-indigo-300">FROZEN</div>
+                    <div id="statFrozen" class="text-xl font-black text-indigo-400 mt-0.5">0</div>
+                </div>
+                <div class="bg-emerald-950/70 border border-emerald-500/40 rounded-2xl p-2.5 text-center">
+                    <div class="text-[11px] font-bold text-emerald-300">AMBIENT</div>
+                    <div id="statAmbient" class="text-xl font-black text-emerald-400 mt-0.5">0</div>
+                </div>
+            </div>
+
+            <!-- Single Item Add Card -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-3">
+                <h3 class="text-sm font-extrabold text-white mb-2.5 flex items-center gap-1.5">
+                    <span>➕ নতুন আইটেম যোগ করুন (Single Add)</span>
+                </h3>
+                <form onsubmit="handleManualAdd(event)" class="flex flex-col gap-2">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input id="addCodeInput" type="text" required placeholder="Barcode বা ASIN (যেমন: B08XYZ101)" class="min-h-[46px] px-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-white text-sm font-mono font-bold">
+                        <input id="addNameInput" type="text" placeholder="আইটেমের নাম (ঐচ্ছিক, যেমন: Fresh Milk)" class="min-h-[46px] px-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-white text-sm">
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 mt-1">
+                        <button type="button" onclick="submitManualZone('CHILLER')" class="min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
+                            ❄️ CHILLER
+                        </button>
+                        <button type="button" onclick="submitManualZone('FROZEN')" class="min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
+                            🧊 FROZEN
+                        </button>
+                        <button type="button" onclick="submitManualZone('AMBIENT')" class="min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
+                            📦 AMBIENT
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Bulk Excel / CSV Paste Import -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-extrabold text-white">📋 Excel / CSV থেকে একসাথে আপলোড</h3>
+                    <span class="text-[11px] text-cyan-300 font-semibold">Bulk Paste</span>
+                </div>
+                <p class="text-xs text-slate-400 mb-2">
+                    Excel থেকে কপি করে নিচে পেস্ট করুন (ফরম্যাট: <code class="text-slate-200 bg-slate-900 px-1 rounded">Barcode [Tab/Comma] Zone [Optional Name]</code>)
+                </p>
+                <textarea id="bulkPasteInput" rows="4" placeholder="B08ABC111, CHILLER, Fresh Yogurt&#10;B08DEF222, FROZEN, Chicken Nuggets&#10;6281009988776, AMBIENT, Basmati Rice" class="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs font-mono text-slate-200"></textarea>
+                <div class="grid grid-cols-2 gap-2 mt-2">
+                    <button type="button" onclick="handleBulkImport()" class="min-h-[46px] rounded-xl bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
+                        📥 ডাটা সেভ করুন (Import)
+                    </button>
+                    <label class="min-h-[46px] rounded-xl bg-slate-700 hover:bg-slate-600 active:scale-95 text-white font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer border border-slate-600">
+                        <span>📂 CSV ফাইল আপলোড</span>
+                        <input type="file" accept=".csv,.txt" onchange="handleCsvFileUpload(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Backup / Export & Demo Reset -->
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="exportCsvBackup()" class="min-h-[46px] rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-600 text-cyan-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 active:scale-95">
+                    <span>⬇️ ব্যাকআপ ডাউনলোড (CSV)</span>
+                </button>
+                <button type="button" onclick="resetDemoData()" class="min-h-[46px] rounded-xl bg-slate-800 hover:bg-slate-750 border border-slate-600 text-amber-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 active:scale-95">
+                    <span>🔄 ডেমো ডাটা রিসেট</span>
+                </button>
+            </div>
+
+            <!-- Search & Saved Items Table -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-3">
+                <div class="flex flex-col sm:flex-row gap-2 mb-2.5">
+                    <input id="dbSearchInput" type="text" oninput="renderDatabaseTable()" placeholder="🔍 বারকোড বা নাম দিয়ে খুঁজুন..." class="flex-1 min-h-[44px] px-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm text-white">
+                    <select id="dbZoneFilter" onchange="renderDatabaseTable()" class="min-h-[44px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm font-bold text-slate-200">
+                        <option value="ALL">সব জোন (All)</option>
+                        <option value="CHILLER">❄️ CHILLER</option>
+                        <option value="FROZEN">🧊 FROZEN</option>
+                        <option value="AMBIENT">📦 AMBIENT</option>
+                    </select>
+                </div>
+
+                <div class="overflow-x-auto max-h-[360px] overflow-y-auto rounded-xl border border-slate-700">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-950 text-[11px] uppercase text-slate-400 sticky top-0">
+                            <tr>
+                                <th class="py-2.5 px-3">Barcode / Item</th>
+                                <th class="py-2.5 px-2">Zone</th>
+                                <th class="py-2.5 px-2 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dbTableBody" class="divide-y divide-slate-700/70 text-xs sm:text-sm bg-slate-900/50">
+                            <!-- Rows injected dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Non-blocking Toast Notification (Replaces alert) -->
+    <div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200 transform translate-y-2">
+        <div id="toastContent" class="px-4 py-3 rounded-2xl bg-slate-950 border border-cyan-500/50 text-white text-sm font-bold shadow-2xl flex items-center gap-2 whitespace-nowrap">
+            <span id="toastIcon">✅</span>
+            <span id="toastText">Saved!</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * PDA ZONE SCANNER - CORE APPLICATION LOGIC
+         * Designed for high-speed warehouse/dark-store receiving on PDA devices.
+         * ============================================================================
+         */
+
+        const STORAGE_KEY = 'pda_zone_master_v1';
+        const SETTINGS_KEY = 'pda_zone_settings_v1';
+
+        // Pre-loaded realistic demo items so the user can test immediately
+        const DEFAULT_DEMO_ITEMS = {
+            'B08CHILL01': { code: 'B08CHILL01', zone: 'CHILLER', name: 'Almarai Fresh Milk 1L', updatedAt: Date.now() },
+            '6281007001122': { code: '6281007001122', zone: 'CHILLER', name: 'Fresh Greek Yogurt 500g', updatedAt: Date.now() },
+            'B08CHILL03': { code: 'B08CHILL03', zone: 'CHILLER', name: 'Cheddar Cheese Slices', updatedAt: Date.now() },
+            'B09FROZ002': { code: 'B09FROZ002', zone: 'FROZEN', name: 'Frozen Chicken Breast 1kg', updatedAt: Date.now() },
+            '6281008899001': { code: '6281008899001', zone: 'FROZEN', name: 'Vanilla Ice Cream Tub', updatedAt: Date.now() },
+            'B09FROZ005': { code: 'B09FROZ005', zone: 'FROZEN', name: 'Frozen French Fries 2.5kg', updatedAt: Date.now() },
+            '6281001234567': { code: '6281001234567', zone: 'AMBIENT', name: 'Basmati Rice 5kg', updatedAt: Date.now() },
+            'B07AMB009': { code: 'B07AMB009', zone: 'AMBIENT', name: 'Sunflower Cooking Oil 1.5L', updatedAt: Date.now() }
+        };
+
+        // Application State
+        let itemDatabase = {};
+        let recentScans = [];
+        let soundEnabled = true;
+        let autoFocusEnabled = true;
+        let currentTab = 'scan';
+        let audioCtx = null;
+
+        /**
+         * Initialize Web Audio API synthesizer for instant zero-latency PDA beeps
+         */
+        function playBeep(type) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'FOUND_CHILLER' || type === 'FOUND_FROZEN' || type === 'FOUND_AMBIENT') {
+                    // Crisp, pleasant high double-chime for recognized item
+                    const osc1 = audioCtx.createOscillator();
+                    const gain1 = audioCtx.createGain();
+                    osc1.type = 'sine';
+                    osc1.frequency.setValueAtTime(880, now); // A5
+                    osc1.frequency.setValueAtTime(1318.5, now + 0.08); // E6
+                    gain1.gain.setValueAtTime(0.28, now);
+                    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    osc1.connect(gain1);
+                    gain1.connect(audioCtx.destination);
+                    osc1.start(now);
+                    osc1.stop(now + 0.25);
+                } else if (type === 'UNKNOWN') {
+                    // Distinct low double-buzz warning for unknown item
+                    [0, 0.16].forEach((offset) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(210, now + offset);
+                        gain.gain.setValueAtTime(0.25, now + offset);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now + offset);
+                        osc.stop(now + offset + 0.14);
+                    });
+                } else if (type === 'SAVED') {
+                    // Confirmation rising triad
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.setValueAtTime(880, now + 0.07);
+                    osc.frequency.setValueAtTime(1174.66, now + 0.14);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                }
+            } catch (err) {
+                console.warn('Audio playback skipped:', err);
+            }
+        }
+
+        /**
+         * Load database & settings from localStorage
+         */
+        function loadAppState() {
+            try {
+                const rawDb = localStorage.getItem(STORAGE_KEY);
+                if (rawDb) {
+                    itemDatabase = JSON.parse(rawDb);
+                } else {
+                    itemDatabase = { ...DEFAULT_DEMO_ITEMS };
+                    saveDatabase();
+                }
+
+                const rawSettings = localStorage.getItem(SETTINGS_KEY);
+                if (rawSettings) {
+                    const parsed = JSON.parse(rawSettings);
+                    soundEnabled = parsed.soundEnabled !== undefined ? parsed.soundEnabled : true;
+                    autoFocusEnabled = parsed.autoFocusEnabled !== undefined ? parsed.autoFocusEnabled : true;
+                }
+            } catch (e) {
+                console.error('Error loading storage:', e);
+                itemDatabase = { ...DEFAULT_DEMO_ITEMS };
+            }
+            updateControlButtonsUI();
+            updateStatsUI();
+            renderDatabaseTable();
+        }
+
+        /**
+         * Persist database to localStorage
+         */
+        function saveDatabase() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(itemDatabase));
+            } catch (e) {
+                showToast('⚠️ Storage full! Export backup.', '⚠️');
+            }
+            updateStatsUI();
+            renderDatabaseTable();
+        }
+
+        /**
+         * Persist user preferences
+         */
+        function saveSettings() {
+            try {
+                localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+                    soundEnabled,
+                    autoFocusEnabled
+                }));
+            } catch (e) {
+                // Ignore storage error
+            }
+        }
+
+        /**
+         * Normalize barcode/ASIN string (trim whitespace & uppercase)
+         */
+        function normalizeCode(raw) {
+            return String(raw || '').trim().toUpperCase();
+        }
+
+        /**
+         * Keep focus locked on the scanner input when in Scan Tab
+         */
+        function focusScannerInput(selectAll = false) {
+            if (currentTab !== 'scan' || !autoFocusEnabled) return;
+            const input = document.getElementById('barcodeInput');
+            if (!input) return;
+            input.focus();
+            if (selectAll && input.value) {
+                input.select();
+            }
+        }
+
+        /**
+         * Handle barcode submission (Enter key from PDA scanner or CHECK button)
+         */
+        function handleScanSubmit(event) {
+            if (event) event.preventDefault();
+            const input = document.getElementById('barcodeInput');
+            const code = normalizeCode(input.value);
+
+            if (!code) {
+                focusScannerInput();
+                return;
+            }
+
+            lookupAndDisplayBarcode(code);
+
+            // Prepare input immediately for next rapid PDA scan
+            const autoClear = document.getElementById('autoClearCheckbox').checked;
+            if (autoClear) {
+                input.value = '';
+                focusScannerInput(false);
+            } else {
+                focusScannerInput(true);
+            }
+        }
+
+        /**
+         * Helper for quick demo chip clicks
+         */
+        function simulateScan(code) {
+            const input = document.getElementById('barcodeInput');
+            input.value = code;
+            handleScanSubmit(null);
+        }
+
+        /**
+         * Core Zone Lookup & High-Contrast Banner Renderer
+         */
+        function lookupAndDisplayBarcode(code) {
+            const record = itemDatabase[code];
+            const container = document.getElementById('resultContainer');
+
+            if (record) {
+                // Item Found!
+                const zone = record.zone;
+                playBeep('FOUND_' + zone);
+                addRecentScan(code, zone, record.name || '');
+
+                if (zone === 'CHILLER') {
+                    container.innerHTML = `
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-sky-500 via-cyan-600 to-blue-700 border-4 border-sky-200 p-5 sm:p-7 text-white shadow-2xl shadow-sky-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/25 text-sky-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                                ${escapeHtml(code)}
+                            </div>
+                            <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">❄️</div>
+                            <div class="text-4xl sm:text-6xl font-black tracking-tight uppercase drop-shadow">
+                                CHILLER
+                            </div>
+                            <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
+                                চিলার জোনে পাঠান (0°C – 5°C)
+                            </div>
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-sky-100 bg-black/20 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                        </div>
+                    `;
+                } else if (zone === 'FROZEN') {
+                    container.innerHTML = `
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-700 to-slate-900 border-4 border-indigo-300 p-5 sm:p-7 text-white shadow-2xl shadow-indigo-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/30 text-indigo-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                                ${escapeHtml(code)}
+                            </div>
+                            <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">🧊</div>
+                            <div class="text-4xl sm:text-6xl font-black tracking-tight uppercase drop-shadow">
+                                FROZEN
+                            </div>
+                            <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
+                                ফ্রোজেন জোনে পাঠান (-18°C)
+                            </div>
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-indigo-100 bg-black/25 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                        </div>
+                    `;
+                } else {
+                    // AMBIENT
+                    container.innerHTML = `
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-emerald-500 via-teal-600 to-green-700 border-4 border-emerald-200 p-5 sm:p-7 text-white shadow-2xl shadow-emerald-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/25 text-emerald-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                                ${escapeHtml(code)}
+                            </div>
+                            <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">📦</div>
+                            <div class="text-4xl sm:text-6xl font-black tracking-tight uppercase drop-shadow">
+                                AMBIENT
+                            </div>
+                            <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
+                                অ্যাম্বিয়েন্ট / ড্রাই জোনে পাঠান
+                            </div>
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-emerald-100 bg-black/20 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                        </div>
+                    `;
+                }
+            } else {
+                // UNKNOWN / NEW ITEM - Instant 1-Tap Zone Assignment!
+                playBeep('UNKNOWN');
+                addRecentScan(code, 'UNKNOWN', 'নতুন আইটেম');
+
+                container.innerHTML = `
+                    <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-rose-600 via-red-600 to-orange-700 border-4 border-amber-300 p-4 sm:p-6 text-white shadow-2xl flex flex-col items-center text-center">
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider mb-2">
+                            ⚠️ নতুন আইটেম (Not Found)
+                        </div>
+                        <div class="font-mono font-black text-xl sm:text-2xl bg-black/30 px-4 py-1.5 rounded-xl tracking-wider mb-2 break-all">
+                            ${escapeHtml(code)}
+                        </div>
+                        <p class="text-sm sm:text-base font-bold text-rose-100 mb-3">
+                            এই আইটেমটি কোন জোনের? নিচে ট্যাপ করে সেভ করুন:
+                        </p>
+
+                        <!-- 1-Tap Instant Assign Buttons -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'CHILLER')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                                <span>❄️</span>
+                                <span>Assign CHILLER</span>
+                            </button>
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'FROZEN')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                                <span>🧊</span>
+                                <span>Assign FROZEN</span>
+                            </button>
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'AMBIENT')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                                <span>📦</span>
+                                <span>Assign AMBIENT</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        /**
+         * Save an unknown item directly from the red alert banner with 1 tap
+         */
+        function quickAssignUnknown(code, zone) {
+            const cleanCode = normalizeCode(code);
+            if (!cleanCode) return;
+
+            itemDatabase[cleanCode] = {
+                code: cleanCode,
+                zone: zone,
+                name: '',
+                updatedAt: Date.now()
+            };
+            saveDatabase();
+            playBeep('SAVED');
+            showToast(`${cleanCode} → ${zone} সেভ হয়েছে!`, '✅');
+
+            // Immediately show the newly assigned zone banner
+            lookupAndDisplayBarcode(cleanCode);
+            focusScannerInput();
+        }
+
+        /**
+         * Maintain a short history of scans during the shift
+         */
+        function addRecentScan(code, zone, name) {
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            recentScans.unshift({ code, zone, name, time: timeStr });
+            if (recentScans.length > 12) recentScans.pop();
+            renderRecentScans();
+        }
+
+        function renderRecentScans() {
+            const list = document.getElementById('recentScansList');
+            if (recentScans.length === 0) {
+                list.innerHTML = `<p class="text-xs text-slate-500 text-center py-2">এখনো কোনো স্ক্যান করা হয়নি</p>`;
+                return;
+            }
+
+            list.innerHTML = recentScans.map(item => {
+                let badgeClass = 'bg-slate-700 text-slate-200';
+                if (item.zone === 'CHILLER') badgeClass = 'bg-sky-500/20 text-sky-300 border border-sky-500/40';
+                else if (item.zone === 'FROZEN') badgeClass = 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40';
+                else if (item.zone === 'AMBIENT') badgeClass = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                else if (item.zone === 'UNKNOWN') badgeClass = 'bg-rose-500/20 text-rose-300 border border-rose-500/40';
+
+                return `
+                    <div onclick="simulateScan('${escapeJs(item.code)}')" class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-900 border border-slate-800 cursor-pointer active:scale-[0.99]">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="font-mono font-bold text-xs text-white truncate">${escapeHtml(item.code)}</span>
+                            ${item.name ? `<span class="text-[11px] text-slate-400 truncate hidden sm:inline">(${escapeHtml(item.name)})</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold ${badgeClass}">${item.zone}</span>
+                            <span class="text-[10px] text-slate-500">${item.time}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function clearRecentScans() {
+            recentScans = [];
+            renderRecentScans();
+            focusScannerInput();
+        }
+
+        /**
+         * Tab Switching between Scan View & Database View
+         */
+        function switchTab(tab) {
+            currentTab = tab;
+            const scanView = document.getElementById('scanView');
+            const dbView = document.getElementById('dbView');
+            const tabScanBtn = document.getElementById('tabScanBtn');
+            const tabDbBtn = document.getElementById('tabDbBtn');
+
+            if (tab === 'scan') {
+                scanView.classList.remove('hidden');
+                scanView.classList.add('flex');
+                dbView.classList.add('hidden');
+                dbView.classList.remove('flex');
+
+                tabScanBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-cyan-600 text-white shadow-lg shadow-cyan-950/50 transition';
+                tabDbBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-slate-800 text-slate-300 border border-slate-700 transition';
+                setTimeout(() => focusScannerInput(), 50);
+            } else {
+                dbView.classList.remove('hidden');
+                dbView.classList.add('flex');
+                scanView.classList.add('hidden');
+                scanView.classList.remove('flex');
+
+                tabDbBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-cyan-600 text-white shadow-lg shadow-cyan-950/50 transition';
+                tabScanBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-slate-800 text-slate-300 border border-slate-700 transition';
+                renderDatabaseTable();
+            }
+        }
+
+        /**
+         * Toggle Sound & Auto-Focus Lock
+         */
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            saveSettings();
+            updateControlButtonsUI();
+            if (soundEnabled) playBeep('SAVED');
+            focusScannerInput();
+        }
+
+        function toggleFocusLock() {
+            autoFocusEnabled = !autoFocusEnabled;
+            saveSettings();
+            updateControlButtonsUI();
+            if (autoFocusEnabled) focusScannerInput();
+            showToast(autoFocusEnabled ? 'Auto-Focus চালু হয়েছে' : 'Auto-Focus বন্ধ করা হয়েছে', '🎯');
+        }
+
+        function updateControlButtonsUI() {
+            const soundBtn = document.getElementById('soundToggleBtn');
+            const soundIcon = document.getElementById('soundIcon');
+            const soundLabel = document.getElementById('soundLabel');
+
+            if (soundEnabled) {
+                soundBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+                soundIcon.textContent = '🔊';
+                soundLabel.textContent = 'Sound ON';
+            } else {
+                soundBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+                soundIcon.textContent = '🔇';
+                soundLabel.textContent = 'Muted';
+            }
+
+            const focusBtn = document.getElementById('focusLockBtn');
+            if (autoFocusEnabled) {
+                focusBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+            } else {
+                focusBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+            }
+        }
+
+        /**
+         * Manual Single Item Add from Database Tab
+         */
+        function handleManualAdd(event) {
+            event.preventDefault();
+        }
+
+        function submitManualZone(zone) {
+            const codeInput = document.getElementById('addCodeInput');
+            const nameInput = document.getElementById('addNameInput');
+            const code = normalizeCode(codeInput.value);
+            const name = nameInput.value.trim();
+
+            if (!code) {
+                showToast('আগে Barcode বা ASIN লিখুন!', '⚠️');
+                codeInput.focus();
+                return;
+            }
+
+            itemDatabase[code] = {
+                code,
+                zone,
+                name,
+                updatedAt: Date.now()
+            };
+            saveDatabase();
+            playBeep('SAVED');
+            showToast(`${code} → ${zone} সেভ হয়েছে`, '✅');
+
+            codeInput.value = '';
+            nameInput.value = '';
+        }
+
+        /**
+         * Bulk Paste Import (Supports Excel TSV or CSV lines)
+         */
+        function parseZoneAlias(rawZone) {
+            const z = String(rawZone || '').trim().toUpperCase();
+            if (z.startsWith('CHIL') || z === 'C' || z === 'COLD') return 'CHILLER';
+            if (z.startsWith('FROZ') || z === 'F' || z === 'FREEZER') return 'FROZEN';
+            if (z.startsWith('AMB') || z === 'A' || z === 'DRY') return 'AMBIENT';
+            return null;
+        }
+
+        function processBulkText(rawText) {
+            const lines = rawText.split(/\r?\n/);
+            let importedCount = 0;
+            let skippedCount = 0;
+
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+
+                // Split by tab (Excel paste) or comma/semicolon
+                const parts = trimmed.includes('\t')
+                    ? trimmed.split('\t')
+                    : trimmed.split(/[,;]/);
+
+                if (parts.length < 2) {
+                    skippedCount++;
+                    return;
+                }
+
+                const code = normalizeCode(parts[0]);
+                // Skip header row if user copied column headers
+                if (code === 'BARCODE' || code === 'ASIN' || code === 'SKU' || code === 'ITEM') {
+                    return;
+                }
+
+                const validZone = parseZoneAlias(parts[1]);
+                const name = parts[2] ? parts.slice(2).join(' ').trim() : '';
+
+                if (code && validZone) {
+                    itemDatabase[code] = {
+                        code,
+                        zone: validZone,
+                        name: name || (itemDatabase[code] ? itemDatabase[code].name : ''),
+                        updatedAt: Date.now()
+                    };
+                    importedCount++;
+                } else {
+                    skippedCount++;
+                }
+            });
+
+            if (importedCount > 0) {
+                saveDatabase();
+                playBeep('SAVED');
+                showToast(`${importedCount} টি আইটেম সফলভাবে সেভ হয়েছে!`, '✅');
+            } else {
+                showToast('সঠিক ফরম্যাটে ডাটা পাওয়া যায়নি (Barcode, Zone)', '⚠️');
+            }
+            return importedCount;
+        }
+
+        function handleBulkImport() {
+            const textarea = document.getElementById('bulkPasteInput');
+            const text = textarea.value;
+            if (!text.trim()) {
+                showToast('আগে Excel বা CSV ডাটা পেস্ট করুন!', '⚠️');
+                return;
+            }
+            const count = processBulkText(text);
+            if (count > 0) {
+                textarea.value = '';
+            }
+        }
+
+        function handleCsvFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                processBulkText(e.target.result);
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        /**
+         * Export CSV Backup
+         */
+        function exportCsvBackup() {
+            const items = Object.values(itemDatabase);
+            if (items.length === 0) {
+                showToast('ডাউনলোড করার মতো কোনো ডাটা নেই', '⚠️');
+                return;
+            }
+            const rows = [['Barcode', 'Zone', 'Item_Name']];
+            items.forEach(item => {
+                const safeName = `"${String(item.name || '').replace(/"/g, '""')}"`;
+                rows.push([item.code, item.zone, safeName]);
+            });
+
+            const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(r => r.join(',')).join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement('a');
+            const dateStamp = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', encodedUri);
+            link.setAttribute('download', `zone_master_backup_${dateStamp}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('CSV ব্যাকআপ ডাউনলোড হয়েছে!', '⬇️');
+        }
+
+        /**
+         * Reset Demo Data
+         */
+        function resetDemoData() {
+            itemDatabase = { ...DEFAULT_DEMO_ITEMS };
+            saveDatabase();
+            playBeep('SAVED');
+            showToast('ডেমো ডাটা রিসেট করা হয়েছে', '🔄');
+        }
+
+        /**
+         * Update Summary Counters
+         */
+        function updateStatsUI() {
+            const items = Object.values(itemDatabase);
+            let chiller = 0, frozen = 0, ambient = 0;
+
+            items.forEach(item => {
+                if (item.zone === 'CHILLER') chiller++;
+                else if (item.zone === 'FROZEN') frozen++;
+                else if (item.zone === 'AMBIENT') ambient++;
+            });
+
+            document.getElementById('navTotalCount').textContent = items.length;
+            document.getElementById('statTotal').textContent = items.length;
+            document.getElementById('statChiller').textContent = chiller;
+            document.getElementById('statFrozen').textContent = frozen;
+            document.getElementById('statAmbient').textContent = ambient;
+        }
+
+        /**
+         * Render Filterable Database Table
+         */
+        function renderDatabaseTable() {
+            const tbody = document.getElementById('dbTableBody');
+            const query = normalizeCode(document.getElementById('dbSearchInput').value);
+            const zoneFilter = document.getElementById('dbZoneFilter').value;
+
+            const filtered = Object.values(itemDatabase)
+                .filter(item => {
+                    if (zoneFilter !== 'ALL' && item.zone !== zoneFilter) return false;
+                    if (query) {
+                        const matchCode = item.code.includes(query);
+                        const matchName = (item.name || '').toUpperCase().includes(query);
+                        return matchCode || matchName;
+                    }
+                    return true;
+                })
+                .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="3" class="py-6 text-center text-slate-500 text-xs">কোনো আইটেম পাওয়া যায়নি</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filtered.slice(0, 150).map(item => {
+                let selectBg = 'bg-slate-800 text-white border-slate-600';
+                if (item.zone === 'CHILLER') selectBg = 'bg-sky-950 text-sky-300 border-sky-500/50';
+                else if (item.zone === 'FROZEN') selectBg = 'bg-indigo-950 text-indigo-300 border-indigo-500/50';
+                else if (item.zone === 'AMBIENT') selectBg = 'bg-emerald-950 text-emerald-300 border-emerald-500/50';
+
+                return `
+                    <tr class="hover:bg-slate-800/60">
+                        <td class="py-2.5 px-3">
+                            <div class="font-mono font-bold text-white text-xs sm:text-sm">${escapeHtml(item.code)}</div>
+                            ${item.name ? `<div class="text-[11px] text-slate-400 truncate max-w-[160px] sm:max-w-[240px]">${escapeHtml(item.name)}</div>` : ''}
+                        </td>
+                        <td class="py-2.5 px-2">
+                            <select onchange="changeItemZone('${escapeJs(item.code)}', this.value)" class="min-h-[38px] px-2 rounded-lg border text-xs font-extrabold ${selectBg}">
+                                <option value="CHILLER" ${item.zone === 'CHILLER' ? 'selected' : ''}>❄️ CHILLER</option>
+                                <option value="FROZEN" ${item.zone === 'FROZEN' ? 'selected' : ''}>🧊 FROZEN</option>
+                                <option value="AMBIENT" ${item.zone === 'AMBIENT' ? 'selected' : ''}>📦 AMBIENT</option>
+                            </select>
+                        </td>
+                        <td class="py-2.5 px-2 text-right">
+                            <button type="button" onclick="deleteItem('${escapeJs(item.code)}')" class="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 font-bold text-xs inline-flex items-center justify-center" title="Delete">
+                                🗑️
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function changeItemZone(code, newZone) {
+            if (!itemDatabase[code]) return;
+            itemDatabase[code].zone = newZone;
+            itemDatabase[code].updatedAt = Date.now();
+            saveDatabase();
+            showToast(`${code} → ${newZone} আপডেট হয়েছে`, '✅');
+        }
+
+        function deleteItem(code) {
+            if (!itemDatabase[code]) return;
+            delete itemDatabase[code];
+            saveDatabase();
+            showToast(`${code} মুছে ফেলা হয়েছে`, '🗑️');
+        }
+
+        /**
+         * Toast Helper
+         */
+        let toastTimer = null;
+        function showToast(message, icon = '✅') {
+            const box = document.getElementById('toastBox');
+            document.getElementById('toastText').textContent = message;
+            document.getElementById('toastIcon').textContent = icon;
+
+            box.classList.remove('opacity-0', 'translate-y-2');
+            box.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.remove('opacity-100', 'translate-y-0');
+                box.classList.add('opacity-0', 'translate-y-2');
+            }, 2200);
+        }
+
+        /**
+         * Security helpers for XSS-safe rendering
+         */
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function escapeJs(str) {
+            return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        }
+
+        /**
+         * Keep PDA scanner input auto-focused even if operator taps blank space
+         */
+        document.addEventListener('click', function(e) {
+            if (currentTab !== 'scan' || !autoFocusEnabled) return;
+            const tag = e.target.tagName;
+            if (tag !== 'BUTTON' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+                focusScannerInput();
+            }
+        });
+
+        window.addEventListener('load', function() {
+            loadAppState();
+            focusScannerInput();
+        });
+    </script>
+</body>
+</html>
